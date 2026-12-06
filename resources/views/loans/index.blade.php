@@ -1,0 +1,22 @@
+<div class="note">Asumsi Perancangan · Reguler: flat per bulan. Sebrakan: lunas sekali pada pertemuan berikutnya, maksimal saldo Pokok + Wajib.</div>
+@if($operator)
+<section class="panel" id="loan-form"><h3>Simulasi dan draft pinjaman</h3><p class="muted">Simulasi dan draft belum mengubah kas. Tarif diisi berdasarkan keputusan pengurus, bukan tarif bawaan sistem.</p>
+<form method="post" action="{{ route('loans.store') }}" class="form-grid">@csrf
+@php $chosenMember=$allMembers->firstWhere('id',old('member_id')); @endphp
+<label>Cari anggota<input id="loan-member-search" list="loan-members" name="member_label" placeholder="Ketik nomor atau nama anggota" value="{{ $chosenMember?$chosenMember->number.' · '.$chosenMember->name:'' }}" autocomplete="off" required><input type="hidden" id="loan-member-id" name="member_id" value="{{ old('member_id') }}"><datalist id="loan-members">@foreach($allMembers->where('status','Aktif') as $m)<option value="{{ $m->number }} · {{ $m->name }}" data-member-id="{{ $m->id }}"></option>@endforeach</datalist></label>
+<label>Jenis<select name="type" id="loan-type"><option @selected(old('type')==='Reguler')>Reguler</option><option @selected(old('type')==='Sebrakan')>Sebrakan</option></select></label>
+<label>Pokok (Rp)<input name="principal" type="number" min="1" max="100000000" value="{{ old('principal') }}" required></label>
+<label><span id="loan-rate-label">Bunga flat per bulan (%)</span><input name="interest_rate" type="number" min="0" step="0.0001" value="{{ old('interest_rate') }}" required><small>Isi 0 bila tanpa bunga. Tarif tersimpan dan dikunci saat pencairan.</small></label>
+<label id="loan-months-label">Tenor Reguler (bulan)<input name="months" type="number" min="1" max="600" value="{{ old('months',12) }}"><small>Sebrakan selalu satu kali pelunasan.</small></label>
+<label id="loan-due-label"><span>Angsuran pertama / pertemuan berikutnya</span><input name="first_due" type="date" value="{{ old('first_due') }}" required></label>
+<div class="wide actions"><button type="submit" formaction="{{ route('loans.preview') }}">Hitung simulasi</button><button type="submit" class="primary">Simpan draft</button></div>
+</form>
+@if(session('loan_preview'))
+@php $preview=collect(session('loan_preview')); @endphp
+<div class="payment-total"><span>Total bunga: {{ $money($preview->sum('interest')) }}</span><strong>Total {{ $money($preview->sum('principal')+$preview->sum('interest')) }}</strong></div>
+<div class="table-wrap"><table><tr><th>Ke</th><th>Jatuh tempo</th><th>Pokok</th><th>Bunga</th><th>Total</th></tr>@foreach($preview as $row)<tr><td>{{ $row['sequence'] }}</td><td>{{ $row['due_date'] }}</td><td>{{ $money($row['principal']) }}</td><td>{{ $money($row['interest']) }}</td><td>{{ $money($row['principal']+$row['interest']) }}</td></tr>@endforeach</table></div>
+@endif
+</section>
+<script>const memberSearch=document.getElementById('loan-member-search');memberSearch.addEventListener('input',()=>{const option=[...document.querySelectorAll('#loan-members option')].find(o=>o.value===memberSearch.value);document.getElementById('loan-member-id').value=option?option.dataset.memberId:'';memberSearch.setCustomValidity(option?'':'Pilih anggota dari hasil pencarian.');});const type=document.getElementById('loan-type');function updateLoanType(){const short=type.value==='Sebrakan';document.getElementById('loan-rate-label').textContent=short?'Bunga sekali untuk satu periode Sebrakan (%)':'Bunga flat per bulan (%)';document.getElementById('loan-months-label').hidden=short;}type.addEventListener('change',updateLoanType);updateLoanType();</script>
+@endif
+<section class="panel"><h3>Daftar pinjaman</h3><div class="table-wrap"><table><tr><th>Pinjaman / anggota</th><th>Jenis</th><th>Pokok</th><th>Sisa pokok</th><th>Jatuh tempo</th><th>Status</th></tr>@forelse($loans->sortByDesc('id') as $l)<tr><td><a href="/pinjaman/{{ $l->id }}">#{{ $l->id }} · {{ $l->name }} →</a>@unless($l->managed)<small>Data lama; jadwal belum tersedia</small>@endunless</td><td>{{ $l->type }}</td><td>{{ $money($l->principal) }}</td><td>{{ $money($l->balance) }}</td><td>{{ $l->due }}</td><td><span class="badge">{{ $l->status }}</span>@if($l->status==='Aktif' && ($l->managed?$business['items']->where('loan_id',$l->id)->where('waived',false)->where('paid',false)->where('due_date','<',now('Asia/Jakarta')->toDateString())->isNotEmpty():$l->due<now('Asia/Jakarta')->toDateString()))<small>Tertunggak</small>@endif</td></tr>@empty<tr><td colspan="6">Belum ada pinjaman.</td></tr>@endforelse</table></div></section>

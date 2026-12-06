@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\CooperativeLedger as Ledger;
 use App\Http\Requests\SavePaymentRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -29,8 +30,10 @@ class PaymentController extends Controller
         $record = DB::table('members')->select('id', 'number', 'name', 'address', 'status')->where('id', $member)->first();
         abort_unless($record, 404);
         $items = DB::table('bill_items')->join('bills', 'bills.id', '=', 'bill_items.bill_id')
-            ->where('bills.member_id', $member)->whereIn('bills.status', ['Final', 'Sebagian'])->where('bill_items.paid', false)
-            ->select('bill_items.id', 'bill_items.category', 'bill_items.amount', 'bill_items.due_date', 'bills.period')
+            ->leftJoin('arisan_meetings', 'arisan_meetings.id', '=', 'bill_items.meeting_id', 'arisan_meetings.sequence as meeting_sequence', 'arisan_programs.name as program_name')->leftJoin('arisan_programs', 'arisan_programs.id', '=', 'bill_items.program_id')
+            ->where('bills.member_id', $member)->whereIn('bills.status', ['Final', 'Sebagian'])->where('bill_items.paid', false)->where('bill_items.waived', false)
+            ->where(fn ($q) => $q->whereNull('bill_items.installment_id')->orWhere('bill_items.due_date', '<=', now('Asia/Jakarta')->toDateString()))
+            ->select('bill_items.id', 'bill_items.category', 'bill_items.amount', 'bill_items.due_date', 'bills.period', 'bill_items.loan_id', 'bill_items.installment_id', 'bill_items.program_id', 'bill_items.meeting_id', 'arisan_meetings.sequence as meeting_sequence', 'arisan_programs.name as program_name')
             ->orderBy('bills.period')->orderBy('bill_items.id')->get();
 
         return response()->json(['member' => $record, 'items' => $items]);
@@ -47,9 +50,16 @@ class PaymentController extends Controller
             'loan_id' => 'nullable|integer|exists:loans,id',
         ]);
         DB::transaction(function () use ($v, $request): void {
+            Ledger::lock();
             $bill = DB::table('bills')->where('id', $v['bill_id'])->lockForUpdate()->first();
             if ($bill->status !== 'Draft') {
                 throw ValidationException::withMessages(['bill_id' => 'Komponen hanya dapat ditambahkan pada tagihan draft.']);
+            }
+            if (in_array($v['category'], ['Arisan', 'Arisan Emas', 'Bunga Reguler', 'Bunga Sebrakan', 'Denda'])) {
+                throw ValidationException::withMessages(['category' => 'Iuran dibuat melalui program arisan. Bunga memakai jadwal pinjaman; denda melalui detail angsuran agar histori dapat ditelusuri.']);
+            }
+            if (! empty($v['loan_id']) && DB::table('loans')->where('id', $v['loan_id'])->where('managed', true)->exists()) {
+                throw ValidationException::withMessages(['loan_id' => 'Pinjaman baru memakai jadwal otomatis. Denda dicatat melalui detail angsuran.']);
             }
             if (in_array($v['category'], ['Angsuran Pokok Reguler', 'Angsuran Pokok Sebrakan'])) {
                 $expected = $v['category'] === 'Angsuran Pokok Reguler' ? 'Reguler' : 'Sebrakan';
@@ -75,9 +85,10 @@ class PaymentController extends Controller
     {
         $v = $request->validated();
         $paymentId = DB::transaction(function () use ($v, $request): int {
+            Ledger::lock();
             $items = DB::table('bill_items')->join('bills', 'bills.id', '=', 'bill_items.bill_id')
                 ->whereIn('bill_items.id', $v['items'])->select('bill_items.*', 'bills.member_id', 'bills.status')->orderBy('bill_items.id')->lockForUpdate()->get();
-            if ($items->count() !== count($v['items']) || $items->contains(fn ($i) => $i->member_id != (int) $v['member_id'] || $i->paid || ! in_array($i->status, ['Final', 'Sebagian']))) {
+            if ($items->count() !== count($v['items']) || $items->contains(fn ($i) => $i->member_id != (int) $v['member_id'] || $i->paid || $i->waived || ! in_array($i->status, ['Final', 'Sebagian']))) {
                 throw ValidationException::withMessages(['items' => 'Tagihan berubah, sudah lunas, masih draft, atau bukan milik anggota ini. Muat ulang tagihan.']);
             }
             $total = (int) $items->sum('amount');
@@ -85,6 +96,19 @@ class PaymentController extends Controller
                 throw ValidationException::withMessages(['amount' => 'Total tidak sesuai dengan komponen terpilih. Periksa kembali tagihan.']);
             }
             foreach ($items as $item) {
+                if ($item->installment_id) {
+                    $loan = DB::table('loans')->where('id', $item->loan_id)->first();
+                    $scheduled = DB::table('loan_installments')->where('id', $item->installment_id)->first();
+                    if (! $loan || $loan->status !== 'Aktif' || $v['date'] < $loan->disbursed_on || $scheduled->due_date > $v['date'] || ($item->assessed_on && $item->assessed_on > $v['date'])) {
+                        throw ValidationException::withMessages(['date' => 'Pembayaran mengikuti tanggal kewajiban yang sudah jatuh tempo dan tanggal pencairan/denda. Pelunasan dipercepat belum tersedia.']);
+                    }
+                }
+                if ($item->program_id) {
+                    $program = DB::table('arisan_programs')->where('id', $item->program_id)->first();
+                    if (! $program || $program->status !== 'Aktif' || $v['date'] < $program->started_on) {
+                        throw ValidationException::withMessages(['date' => 'Tanggal/status pembayaran program arisan belum sesuai.']);
+                    }
+                }
                 if (! in_array($item->category, ['Simpanan Wajib', 'Angsuran Pokok Reguler', 'Angsuran Pokok Sebrakan', 'Bunga Reguler', 'Bunga Sebrakan', 'Denda', 'Arisan', 'Arisan Emas', 'Sosial'])) {
                     throw ValidationException::withMessages(['items' => 'Kategori tagihan belum didukung. Periksa data tagihan.']);
                 }
@@ -95,7 +119,7 @@ class PaymentController extends Controller
             $paymentId = DB::table('payments')->insertGetId(['bill_id' => $items->first()->bill_id, 'user_id' => $request->user()->id, 'amount' => $total, 'method' => $v['method'], 'date' => $v['date'], 'reference' => 'MB-'.strtoupper(bin2hex(random_bytes(8))), 'recorded_at' => now()]);
             foreach ($items as $item) {
                 DB::table('payment_items')->insert(['payment_id' => $paymentId, 'bill_item_id' => $item->id, 'amount' => $item->amount]);
-                DB::table('cash_entries')->insert(['payment_id' => $paymentId, 'date' => $v['date'], 'category' => $item->category, 'description' => $item->category.' · tagihan #'.$item->bill_id, 'amount' => $item->amount, 'user_id' => $request->user()->id]);
+                DB::table('cash_entries')->insert(['payment_id' => $paymentId, 'date' => $v['date'], 'category' => $item->category, 'description' => $item->category.' · tagihan #'.$item->bill_id, 'loan_id' => $item->loan_id, 'program_id' => $item->program_id, 'amount' => $item->amount, 'user_id' => $request->user()->id]);
                 if ($item->category === 'Simpanan Wajib') {
                     DB::table('savings')->insert(['payment_id' => $paymentId, 'member_id' => $v['member_id'], 'type' => 'Wajib', 'date' => $v['date'], 'amount' => $item->amount]);
                 }
@@ -105,12 +129,14 @@ class PaymentController extends Controller
                     if (! $loan || $loan->type !== $expected || $loan->balance < $item->amount) {
                         throw ValidationException::withMessages(['items' => 'Referensi atau saldo pinjaman tidak sesuai. Pembayaran belum disimpan.']);
                     }
-                    DB::table('loans')->where('id', $loan->id)->update(['balance' => $loan->balance - $item->amount, 'status' => $loan->balance === $item->amount ? 'Lunas' : $loan->status]);
+                    DB::table('loans')->where('id', $loan->id)->update(['balance' => $loan->balance - $item->amount, 'status' => ! $loan->managed && $loan->balance === $item->amount ? 'Lunas' : $loan->status]);
                 }
             }
             foreach ($items->pluck('bill_id')->unique() as $billId) {
-                $remaining = DB::table('bill_items')->where('bill_id', $billId)->where('paid', false)->exists();
-                DB::table('bills')->where('id', $billId)->update(['status' => $remaining ? 'Sebagian' : 'Lunas']);
+                Ledger::refreshBill($billId);
+            }
+            foreach ($items->pluck('loan_id')->filter()->unique() as $loanId) {
+                Ledger::refreshLoan($loanId);
             }
             DB::table('audit_entries')->insert(['user_id' => $request->user()->id, 'action' => 'Konfirmasi pembayaran #'.$paymentId, 'created_at' => now()]);
 

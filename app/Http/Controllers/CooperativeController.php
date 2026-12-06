@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\BusinessReadModel;
+use App\CooperativeLedger as Ledger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +40,7 @@ class CooperativeController extends Controller
         abort_unless(isset($titles[$page]), 404);
         $r->validate(['period' => 'nullable|date_format:Y-m', 'q' => 'nullable|string|max:150']);
         $selectedPeriod = $r->filled('bill') ? DB::table('bills')->where('id', $r->query('bill'))->value('period') : null;
-        $period = $r->query('period', $selectedPeriod ?? '2026-11');
+        $period = $r->query('period', $selectedPeriod ?? now('Asia/Jakarta')->format('Y-m'));
         $q = $r->query('q', '');
         $members = DB::table('members')->where(fn ($b) => $b->where('name', 'like', "%$q%")->orWhere('number', 'like', "%$q%"))->get();
         $allMembers = DB::table('members')->get();
@@ -55,10 +57,10 @@ class CooperativeController extends Controller
         $billItems = DB::table('bill_items')->get()->groupBy('bill_id');
         foreach ($bills as $bill) {
             $details = $billItems->get($bill->id, collect());
-            $bill->remaining = $details->where('paid', false)->sum('amount');
+            $bill->remaining = $details->where('waived', false)->where('paid', false)->sum('amount');
             $bill->components = $details->pluck('category')->unique()->implode(', ');
         }
-        $allocations = DB::table('payment_items')->join('bill_items', 'bill_items.id', '=', 'payment_items.bill_item_id')->join('bills', 'bills.id', '=', 'bill_items.bill_id')->select('payment_items.*', 'bill_items.category', 'bills.period')->get();
+        $allocations = DB::table('payment_items')->join('bill_items', 'bill_items.id', '=', 'payment_items.bill_item_id')->join('bills', 'bills.id', '=', 'bill_items.bill_id')->leftJoin('arisan_meetings', 'arisan_meetings.id', '=', 'bill_items.meeting_id')->leftJoin('arisan_programs', 'arisan_programs.id', '=', 'bill_items.program_id')->select('arisan_meetings.sequence as meeting_sequence', 'arisan_programs.name as program_name', 'payment_items.*', 'bill_items.category', 'bill_items.loan_id', 'bill_items.installment_id', 'bill_items.meeting_id', 'bill_items.program_id', 'bills.period')->get();
         $receiptItems = $receipt ? $allocations->where('payment_id', $receipt->id) : collect();
         $paymentPeriodTotal = $allocations->where('period', $period)->sum('amount');
         $paymentMemberId = old('member_id', $r->query('member'));
@@ -75,7 +77,9 @@ class CooperativeController extends Controller
             }
         }
 
-        return view('app', compact('receiptItems', 'paymentPeriodTotal', 'paymentMemberId', 'editingMember', 'page', 'titles', 'members', 'allMembers', 'bills', 'payments', 'cash', 'savings', 'loans', 'period', 'q', 'member', 'receipt'));
+        $business = BusinessReadModel::data($page, $id, $period);
+
+        return view('app', compact('business', 'receiptItems', 'paymentPeriodTotal', 'paymentMemberId', 'editingMember', 'page', 'titles', 'members', 'allMembers', 'bills', 'payments', 'cash', 'savings', 'loans', 'period', 'q', 'member', 'receipt'));
     }
 
     public function mutate(Request $r, string $action)
@@ -83,33 +87,38 @@ class CooperativeController extends Controller
         abort_unless(Auth::user()->role === 'bendahara', 403);
         if ($action === 'generate') {
             $v = $r->validate(['period' => 'required|date_format:Y-m', 'amount' => 'required|integer|min:1|max:100000000']);
-            foreach (DB::table('members')->where('status', 'Aktif')->get() as $m) {
-                DB::transaction(function () use ($m, $v) {
-                    $inserted = DB::table('bills')->insertOrIgnore(['member_id' => $m->id, 'period' => $v['period'], 'amount' => $v['amount'], 'status' => 'Draft']);
-                    if ($inserted) {
-                        $billId = DB::table('bills')->where('member_id', $m->id)->where('period', $v['period'])->value('id');
+            DB::transaction(function () use ($v, $r): void {
+                Ledger::lock();
+                foreach (DB::table('members')->where('status', 'Aktif')->get() as $m) {
+                    $billId = Ledger::bill($m->id, $v['period']);
+                    if (DB::table('bills')->where('id', $billId)->value('status') === 'Draft' && ! DB::table('bill_items')->where('bill_id', $billId)->where('category', 'Simpanan Wajib')->exists()) {
                         DB::table('bill_items')->insert(['bill_id' => $billId, 'category' => 'Simpanan Wajib', 'amount' => $v['amount']]);
+                        Ledger::refreshBill($billId);
                     }
-                });
-            }
+                }
+                Ledger::audit($r->user()->id, 'Perubahan generate');
+            });
         } elseif ($action === 'finalize') {
             $r->validate(['period' => 'required|date_format:Y-m']);
-            DB::table('bills')->where('period', $r->period)->where('status', 'Draft')->update(['status' => 'Final']);
+            DB::transaction(function () use ($r): void {
+                Ledger::lock();
+                DB::table('bills')->where('period', $r->period)->where('status', 'Draft')->update(['status' => 'Final']);
+                Ledger::audit($r->user()->id, 'Perubahan finalize');
+            });
         } elseif ($action === 'expense') {
-            $v = $r->validate(['date' => 'required|date', 'category' => 'required|in:Operasional,Administrasi,Sosial', 'description' => 'required|max:255', 'amount' => 'required|integer|min:1|max:100000000']);
+            $v = $r->validate(['date' => 'required|date_format:Y-m-d|before_or_equal:'.now('Asia/Jakarta')->toDateString(), 'category' => 'required|in:Operasional,Administrasi,Sosial', 'description' => 'required|max:255', 'amount' => 'required|integer|min:1|max:100000000']);
             $v['amount'] = -(int) $v['amount'];
             $v['user_id'] = Auth::id();
-            DB::table('cash_entries')->insert($v);
+            DB::transaction(function () use ($v, $r): void {
+                Ledger::lock();
+                Ledger::requireCash(abs($v['amount']), $v['date']);
+                DB::table('cash_entries')->insert($v);
+                Ledger::audit($r->user()->id, 'Perubahan expense');
+            });
         } else {
             abort(404);
         }
-        $this->audit('Perubahan '.$action);
 
         return back()->with('success', 'Data berhasil disimpan.');
-    }
-
-    private function audit($action)
-    {
-        DB::table('audit_entries')->insert(['user_id' => Auth::id(), 'action' => $action, 'created_at' => now()]);
     }
 }

@@ -80,7 +80,7 @@ class PaymentSelectionTest extends TestCase
         $item = DB::table('bill_items')->insertGetId(['bill_id' => $bill, 'category' => 'Arisan Emas', 'amount' => 25000]);
         $this->post('/action/pay', array_replace($data, ['items' => [1, $item], 'amount' => 125000]))->assertRedirect('/bukti/1');
         $this->get('/bukti/1')->assertOk()->assertSee('2026-10')->assertSee('2026-11')->assertSee('Arisan Emas');
-        $this->get('/laporan?period=2026-10')->assertOk()->assertSee('Pembayaran periode: Rp 25.000');
+        $this->get('/laporan?period=2026-10')->assertOk()->assertSee('Pembayaran untuk kewajiban periode: Rp 25.000');
     }
 
     #[DataProvider('invalidSelections')]
@@ -142,7 +142,7 @@ class PaymentSelectionTest extends TestCase
     {
         $this->prepare();
         DB::table('bills')->where('id', 2)->update(['status' => 'Draft']);
-        $data = ['bill_id' => 2, 'category' => 'Arisan Emas', 'amount' => 75000, 'due_date' => '2026-11-10'];
+        $data = ['bill_id' => 2, 'category' => 'Sosial', 'amount' => 75000, 'due_date' => '2026-11-10'];
         $this->post('/action/bill-component', $data)->assertRedirect();
         $this->assertDatabaseHas('bill_items', $data);
         $this->assertDatabaseHas('bills', ['id' => 2, 'amount' => 175000]);

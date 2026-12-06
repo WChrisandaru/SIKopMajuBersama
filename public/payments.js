@@ -94,7 +94,7 @@
                 const check = document.createElement('input'); check.type = 'checkbox'; check.name = 'items[]'; check.value = item.id; check.checked = selected.has(String(item.id));
                 check.setAttribute('aria-label', 'Bayar ' + item.category + ' periode ' + period + ', ' + money(item.amount));
                 check.addEventListener('change', () => { if(check.checked) selected.add(String(item.id)); else selected.delete(String(item.id)); refreshTotal(); }); choice.append(check);
-                row.append(choice, node('td', item.category));
+                const label=node('td',item.category);if(item.loan_id)label.append(node('small','Pinjaman #'+item.loan_id));if(item.meeting_id)label.append(node('small',item.program_name+' · Pertemuan '+item.meeting_sequence));row.append(choice,label);
                 const due = node('td', item.due_date || 'Belum ditetapkan');
                 if (item.due_date && item.due_date < panel.dataset.today) due.append(node('small','Lewat jatuh tempo','field-error'));
                 row.append(due, node('td', money(item.amount))); body.append(row);
@@ -115,7 +115,7 @@
         el('review-member').textContent = member.number + ' · ' + member.name;
         el('review-method-date').textContent = el('payment-method').value + ' · Tanggal pembayaran ' + el('payment-date').value;
         const tbody=el('review-items'); tbody.replaceChildren();
-        items.filter(i=>selected.has(String(i.id))).forEach(i=>{ const tr=node('tr');tr.append(node('td',i.period),node('td',i.category),node('td',money(i.amount)));tbody.append(tr); });
+        items.filter(i=>selected.has(String(i.id))).forEach(i=>{ const tr=node('tr');tr.append(node('td',i.period),node('td',i.category+(i.loan_id?' · Pinjaman #'+i.loan_id:'')+(i.program_id?' · '+i.program_name+' · Pertemuan '+i.meeting_sequence:'')),node('td',money(i.amount)));tbody.append(tr); });
         el('review-total').textContent=money(total());dialog.showModal();el('back-payment-review').focus();
     };
     const closeReview=()=>{ if (!submitting) {dialog.close();el('review-payment').focus();} };
