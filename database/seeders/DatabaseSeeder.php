@@ -29,5 +29,13 @@ class DatabaseSeeder extends Seeder
         }
         DB::table('member_number_sequences')->where('id', 1)->update(['last_number' => 12]);
         DB::table('cash_entries')->insert(['date' => '2026-10-01', 'category' => 'Saldo awal demo', 'description' => 'Saldo awal ilustratif; bukan data koperasi', 'amount' => 25000000, 'user_id' => $uid]);
+        // Pinjaman demo lengkap (tarif, jadwal, pencairan, pembayaran). Dilewati saat pengujian
+        // karena test memakai data dasar di atas (pinjaman data lama).
+        if (! app()->runningUnitTests()) {
+            $demoSeeder = 'Database\\Seeders\\DemoPinjamanSeeder';
+            if (class_exists($demoSeeder)) {
+                $this->call($demoSeeder);
+            }
+        }
     }
 }

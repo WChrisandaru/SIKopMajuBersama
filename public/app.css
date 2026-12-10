@@ -9,3 +9,67 @@
 /* Loan and arisan workflows */
 .participant-picker{max-height:320px;overflow:auto;border:1px solid #dce5e1;border-radius:8px;padding:14px;margin:16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.participant-picker label{font-weight:400}.award{border:1px solid #dce5e1;border-radius:10px;padding:20px;margin:18px 0}.panel details{margin:16px 0}.panel details summary{cursor:pointer;font-weight:600;margin-bottom:12px}.form-grid small{display:block;font-weight:400;margin-top:6px}.form-grid .wide{grid-column:1/-1}td form{min-width:180px}td small{display:block}@media(max-width:700px){.participant-picker{grid-template-columns:1fr}.award{padding:14px}}@media print{#loan-form,.participant-picker,.panel form,.panel script{display:none!important}.panel details{break-inside:auto}}
 td details{margin:0!important}td details summary{margin-bottom:0!important}td details[open] summary{margin-bottom:12px!important}.table-wrap{overflow-x:auto}.table-wrap table{min-width:650px}
+
+.button.small{padding:6px 12px;font-size:11px;margin-top:6px}.payment-total .button{margin-left:18px}a.button.primary{color:#fff}
+.payment-panel .form-grid{align-items:start}.payment-panel .form-grid input:not([type=checkbox]),.payment-panel .form-grid select{height:44px}
+
+/* =====================================
+   WARNA STATUS KOPERASI
+===================================== */
+
+.badge[data-status] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 700;
+    border: 1px solid transparent;
+}
+
+/* HIJAU: status berhasil / aktif */
+.badge[data-status="Aktif"],
+.badge[data-status="Lunas"],
+.badge[data-status="Selesai"],
+.badge[data-status="Diterima"],
+.badge[data-status="Dibayar"] {
+    background: #e7f5ec;
+    color: #247548;
+    border-color: #c8e8d2;
+}
+
+/* BIRU: sudah difinalisasi / diproses */
+.badge[data-status="Final"],
+.badge[data-status="Dibeli"] {
+    background: #eaf2ff;
+    color: #3565a3;
+    border-color: #ccdcf5;
+}
+
+/* KUNING: proses sebagian / menunggu */
+.badge[data-status="Sebagian"],
+.badge[data-status="Terpilih"],
+.badge[data-status="Belum lunas"],
+.badge[data-status="Belum dibayar"] {
+    background: #fff5df;
+    color: #987020;
+    border-color: #f1dfb5;
+}
+
+/* MERAH: dibatalkan / terlambat */
+.badge[data-status="Dibatalkan"],
+.badge[data-status="Tertunggak"] {
+    background: #fdeceb;
+    color: #b33e38;
+    border-color: #f2cecb;
+}
+
+/* ABU-ABU: belum dimulai / tidak aktif */
+.badge[data-status="Draft"],
+.badge[data-status="Nonaktif"],
+.badge[data-status="Belum terpilih"] {
+    background: #eff2f1;
+    color: #65736d;
+    border-color: #dce3df;
+}

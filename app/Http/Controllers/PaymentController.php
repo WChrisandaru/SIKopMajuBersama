@@ -32,8 +32,7 @@ class PaymentController extends Controller
         $items = DB::table('bill_items')->join('bills', 'bills.id', '=', 'bill_items.bill_id')
             ->leftJoin('arisan_meetings', 'arisan_meetings.id', '=', 'bill_items.meeting_id', 'arisan_meetings.sequence as meeting_sequence', 'arisan_programs.name as program_name')->leftJoin('arisan_programs', 'arisan_programs.id', '=', 'bill_items.program_id')
             ->where('bills.member_id', $member)->whereIn('bills.status', ['Final', 'Sebagian'])->where('bill_items.paid', false)->where('bill_items.waived', false)
-            ->where(fn ($q) => $q->whereNull('bill_items.installment_id')->orWhere('bill_items.due_date', '<=', now('Asia/Jakarta')->toDateString()))
-            ->select('bill_items.id', 'bill_items.category', 'bill_items.amount', 'bill_items.due_date', 'bills.period', 'bill_items.loan_id', 'bill_items.installment_id', 'bill_items.program_id', 'bill_items.meeting_id', 'arisan_meetings.sequence as meeting_sequence', 'arisan_programs.name as program_name')
+                        ->select('bill_items.id', 'bill_items.category', 'bill_items.amount', 'bill_items.due_date', 'bills.period', 'bill_items.loan_id', 'bill_items.installment_id', 'bill_items.program_id', 'bill_items.meeting_id', 'arisan_meetings.sequence as meeting_sequence', 'arisan_programs.name as program_name')
             ->orderBy('bills.period')->orderBy('bill_items.id')->get();
 
         return response()->json(['member' => $record, 'items' => $items]);
@@ -99,8 +98,12 @@ class PaymentController extends Controller
                 if ($item->installment_id) {
                     $loan = DB::table('loans')->where('id', $item->loan_id)->first();
                     $scheduled = DB::table('loan_installments')->where('id', $item->installment_id)->first();
-                    if (! $loan || $loan->status !== 'Aktif' || $v['date'] < $loan->disbursed_on || $scheduled->due_date > $v['date'] || ($item->assessed_on && $item->assessed_on > $v['date'])) {
-                        throw ValidationException::withMessages(['date' => 'Pembayaran mengikuti tanggal kewajiban yang sudah jatuh tempo dan tanggal pencairan/denda. Pelunasan dipercepat belum tersedia.']);
+                    if (! $loan || $loan->status !== 'Aktif' || $v['date'] < $loan->disbursed_on || ($item->assessed_on && $item->assessed_on > $v['date'])) {
+                        throw ValidationException::withMessages(['date' => 'Tanggal pembayaran tidak boleh sebelum tanggal pencairan atau penetapan denda.']);
+                    }
+                    $earlierUnpaid = DB::table('bill_items')->join('loan_installments', 'loan_installments.id', '=', 'bill_items.installment_id')->where('loan_installments.loan_id', $item->loan_id)->where('loan_installments.sequence', '<', $scheduled->sequence)->where('bill_items.waived', false)->where('bill_items.paid', false)->whereNotIn('bill_items.id', $v['items'])->exists();
+                    if ($earlierUnpaid) {
+                        throw ValidationException::withMessages(['items' => 'Selesaikan angsuran sebelumnya lebih dulu (termasuk dendanya, atau bebaskan denda). Pelunasan dipercepat belum tersedia.']);
                     }
                 }
                 if ($item->program_id) {

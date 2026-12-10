@@ -131,15 +131,22 @@ class BusinessWorkflowTest extends TestCase
         $this->assertSame(1, DB::table('bill_items')->where('bill_id', $bill)->where('category', 'Simpanan Wajib')->count());
     }
 
-    public function test_future_loan_payment_is_not_listed_and_direct_post_is_rejected(): void
+    public function test_finalized_future_installment_can_be_paid_early_but_draft_and_out_of_order_cannot(): void
     {
-        $id = $this->draft(['first_due' => '2026-12-20']);
+        $id = $this->draft(['first_due' => '2026-12-20', 'months' => 2]);
         $this->disburse($id, '2026-11-01');
-        DB::table('bills')->where('member_id', 6)->update(['status' => 'Final']);
+        $first = DB::table('bill_items')->where('loan_id', $id)->where('due_date', '2026-12-20')->pluck('id')->all();
+        $second = DB::table('bill_items')->where('loan_id', $id)->where('due_date', '2027-01-20')->pluck('id')->all();
         $this->getJson('/payments/members/6/items')->assertOk()->assertJsonMissing(['loan_id' => $id]);
-        $item = DB::table('bill_items')->where('loan_id', $id)->first();
-        $this->postJson('/action/pay', ['member_id' => 6, 'items' => [$item->id], 'amount' => $item->amount, 'date' => '2026-12-01', 'method' => 'Tunai', 'verified' => 1, 'confirmed' => 1])->assertUnprocessable()->assertJsonValidationErrors('date');
-        $this->assertDatabaseCount('payments', 0);
+        $this->postJson('/action/pay', ['member_id' => 6, 'items' => $first, 'amount' => DB::table('bill_items')->whereIn('id', $first)->sum('amount'), 'date' => '2026-12-01', 'method' => 'Tunai', 'verified' => 1, 'confirmed' => 1])->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->post('/action/finalize', ['period' => '2026-12'])->assertRedirect();
+        $this->post('/action/finalize', ['period' => '2027-01'])->assertRedirect();
+        $this->getJson('/payments/members/6/items')->assertOk()->assertJsonFragment(['id' => $first[0]]);
+        $this->postJson('/action/pay', ['member_id' => 6, 'items' => $second, 'amount' => DB::table('bill_items')->whereIn('id', $second)->sum('amount'), 'date' => '2026-12-01', 'method' => 'Tunai', 'verified' => 1, 'confirmed' => 1])->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->postJson('/action/pay', ['member_id' => 6, 'items' => $first, 'amount' => DB::table('bill_items')->whereIn('id', $first)->sum('amount'), 'date' => '2026-12-01', 'method' => 'Tunai', 'verified' => 1, 'confirmed' => 1])->assertRedirect();
+        $this->assertDatabaseCount('payments', 1);
+        $this->postJson('/action/pay', ['member_id' => 6, 'items' => $second, 'amount' => DB::table('bill_items')->whereIn('id', $second)->sum('amount'), 'date' => '2026-12-01', 'method' => 'Tunai', 'verified' => 1, 'confirmed' => 1])->assertRedirect();
+        $this->assertDatabaseHas('loans', ['id' => $id, 'status' => 'Lunas']);
     }
 
     public function test_manual_components_cannot_bypass_managed_loan_or_arisan_sources(): void

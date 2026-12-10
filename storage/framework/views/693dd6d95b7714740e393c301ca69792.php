@@ -8,4 +8,4 @@
 <label class="wide">Pinjaman terkait (khusus angsuran pokok)<select name="loan_id"><option value="">Tidak terkait pinjaman</option><?php $__currentLoopData = $loans->where('managed',false)->where('balance','>',0); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $loan): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?><option value="<?php echo e($loan->id); ?>" <?php if(old('loan_id')==$loan->id): echo 'selected'; endif; ?>>#<?php echo e($loan->id); ?> · <?php echo e($loan->name); ?> · <?php echo e($loan->type); ?> · Sisa <?php echo e($money($loan->balance)); ?></option><?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?></select></label>
 <div><button type="submit" class="primary">Tambah komponen draft</button></div></form></details></section>
 <?php endif; ?>
-<?php /**PATH /Users/wchrisandaru/Documents/GitHub/SIKopMajuBersama/resources/views/payments/draft-components.blade.php ENDPATH**/ ?>
+<?php /**PATH D:\ProjectCAPSTONE\SIKopMajuBersama-baru\resources\views/payments/draft-components.blade.php ENDPATH**/ ?>

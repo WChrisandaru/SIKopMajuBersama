@@ -25,6 +25,8 @@ Buka http://127.0.0.1:8000. Asset tampilan tidak memerlukan build Node.
 
 Akun ini hanya untuk lingkungan demo lokal; bukan pengaturan untuk publikasi produksi.
 
+Data demo menyertakan 5 pinjaman lengkap (tarif, jadwal angsuran, pencairan, pembayaran, denda, dan pinjaman lunas) dari `DemoPinjamanSeeder`, yang dipanggil otomatis oleh `migrate --seed`. Untuk database demo yang dibuat sebelum seeder ini ada (pinjaman masih berlabel "data lama"), jalankan sekali: `php artisan db:seed --class=DemoPinjamanSeeder`. Aman diulang; tidak melakukan apa pun jika pinjaman berjadwal sudah ada.
+
 ## Sudah berfungsi
 
 - Login/logout, pembatasan mutasi di server berdasarkan peran, validasi form, perlindungan CSRF Laravel.

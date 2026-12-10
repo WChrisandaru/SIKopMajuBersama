@@ -31,6 +31,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/arisan-recipients/{recipient}/purchase', [ArisanController::class, 'purchase'])->name('arisan.purchase');
     Route::post('/arisan-recipients/{recipient}/deliver', [ArisanController::class, 'deliver'])->name('arisan.deliver');
     Route::post('/arisan-programs/{program}/complete', [ArisanController::class, 'complete'])->name('arisan.complete');
+    Route::get('/laporan/cetak', [C::class, 'printReport'])->name('reports.print');
     Route::post('/action/{action}', [C::class, 'mutate']);
     Route::get('/{page}/{id?}', [C::class, 'page'])->whereNumber('id');
 });

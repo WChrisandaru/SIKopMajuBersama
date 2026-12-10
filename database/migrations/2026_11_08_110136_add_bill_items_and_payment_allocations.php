@@ -19,11 +19,23 @@ return new class extends Migration
             $t->boolean('paid')->default(false);
         });
         Schema::table('payments', function (Blueprint $t) {
+            $t->dropForeign(['bill_id']);
             $t->dropUnique(['bill_id']);
+            $t->foreign('bill_id')->references('id')->on('bills');
             $t->timestamp('recorded_at')->nullable();
         });
-        Schema::table('cash_entries', fn (Blueprint $t) => $t->dropUnique(['payment_id']));
-        Schema::table('savings', fn (Blueprint $t) => $t->dropUnique(['payment_id']));
+
+        Schema::table('cash_entries', function (Blueprint $t) {
+            $t->dropForeign(['payment_id']);
+            $t->dropUnique(['payment_id']);
+            $t->foreign('payment_id')->references('id')->on('payments');
+        });
+
+        Schema::table('savings', function (Blueprint $t) {
+            $t->dropForeign(['payment_id']);
+            $t->dropUnique(['payment_id']);
+            $t->foreign('payment_id')->references('id')->on('payments');
+        });
         Schema::create('payment_items', function (Blueprint $t) {
             $t->id();
             $t->foreignId('payment_id')->constrained('payments');

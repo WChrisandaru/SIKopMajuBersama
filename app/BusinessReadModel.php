@@ -21,6 +21,7 @@ class BusinessReadModel
         if ($page === 'pinjaman' && $id) {
             abort_unless($loan, 404);
         }
+        $billInfo = DB::table('bills')->select('id', 'period', 'status')->get()->keyBy('id');
         $type = $page === 'arisan-emas' ? 'Emas' : 'Uang';
         $programs = DB::table('arisan_programs')->where('type', $type)->orderByDesc('id')->get();
         $program = in_array($page, ['arisan', 'arisan-emas']) && $id ? $programs->firstWhere('id', $id) : null;
@@ -34,7 +35,7 @@ class BusinessReadModel
         $programTypes = DB::table('arisan_programs')->pluck('type', 'id');
         $report = $page === 'laporan' ? self::report($period, $items, $allocations) : null;
 
-        return compact('installments', 'items', 'allocations', 'loan', 'programs', 'program', 'participants', 'meetings', 'recipients', 'programCash', 'programTypes', 'report');
+        return compact('billInfo', 'installments', 'items', 'allocations', 'loan', 'programs', 'program', 'participants', 'meetings', 'recipients', 'programCash', 'programTypes', 'report');
     }
 
     private static function report(string $period, Collection $items, Collection $allocations): array

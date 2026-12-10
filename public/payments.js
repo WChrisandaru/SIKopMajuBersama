@@ -9,6 +9,7 @@
     const dialog = el('payment-review');
     let searchVersion = 0, itemVersion = 0, searchPage = 1, timer, member = null, items = [], selected = new Set(), submitting = false;
     const initialItems = new Set(JSON.parse(panel.dataset.oldItems || '[]').map(String));
+    const wantInstallment = panel.dataset.installment || '', wantLoan = panel.dataset.loan || '';
     function node(tag, text, className) {
         const n = document.createElement(tag); n.textContent = text; if (className) n.className = className; return n;
     }
@@ -70,7 +71,12 @@
             el('selected-payment-member').hidden = false;
             status.textContent = items.length ? '' : 'Tidak ada komponen tagihan final yang belum lunas untuk anggota ini.';
             if (restore) items.forEach(i => { if (initialItems.has(String(i.id))) selected.add(String(i.id)); });
+            else if (wantInstallment || wantLoan) {
+                items.forEach(i => { if ((wantInstallment && String(i.installment_id) === wantInstallment) || (!wantInstallment && wantLoan && String(i.loan_id) === wantLoan && i.installment_id)) selected.add(String(i.id)); });
+                status.textContent = selected.size ? selected.size + ' komponen pinjaman dipilih dari halaman Pinjaman. Periksa lalu lanjutkan.' : 'Angsuran dari halaman Pinjaman belum dapat dibayar: tagihan periodenya belum final atau belum jatuh tempo.';
+            }
             renderItems(); form.hidden = false; refreshTotal();
+            if (selected.size) panel.scrollIntoView({behavior: 'smooth', block: 'start'});
         } catch (e) {
             if (version !== itemVersion) return;
             status.textContent = e.message;

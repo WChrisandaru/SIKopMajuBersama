@@ -1,4 +1,4 @@
-<section class="panel payment-panel" id="payment-panel" data-member="{{ $paymentMemberId }}" data-old-items="{{ json_encode(old('items', [])) }}" data-today="{{ now('Asia/Jakarta')->toDateString() }}">
+<section class="panel payment-panel" id="payment-panel" data-member="{{ $paymentMemberId }}" data-installment="{{ $paymentInstallmentId }}" data-loan="{{ $paymentLoanId }}" data-old-items="{{ json_encode(old('items', [])) }}" data-today="{{ now('Asia/Jakarta')->toDateString() }}">
     <div class="panel-heading"><div><span class="eyebrow">PENERIMAAN PEMBAYARAN</span><h3>1. Cari anggota</h3><p class="muted">Cari nama atau nomor anggota, lalu pilih kewajiban yang dibayar.</p></div></div>
     <div id="member-search-area">
         <label for="payment-member-search">Nama / nomor anggota</label>
@@ -16,7 +16,7 @@
         <input type="hidden" name="amount" id="payment-amount" value="0">
         <input type="hidden" name="confirmed" id="payment-confirmed" value="0">
         <div class="panel-heading"><div><h3>2. Pilih komponen tagihan</h3><p class="muted">Setiap pilihan melunasi seluruh sisa komponen tersebut.</p></div><button type="button" id="clear-payment-items">Kosongkan pilihan</button></div>
-        <div class="note">Hanya tagihan final yang belum lunas ditampilkan. Nominal berasal dari tagihan yang tercatat. Pinjaman baru menampilkan kewajiban yang sudah jatuh tempo. Iuran Arisan dan Arisan Emas mengikuti program yang dicatat berdasarkan Asumsi Perancangan.</div>
+        <div class="note">Hanya tagihan final yang belum lunas ditampilkan. Nominal berasal dari tagihan yang tercatat. Angsuran pinjaman boleh dibayar sebelum jatuh tempo selama tagihan periodenya final dan angsuran sebelumnya sudah selesai. Iuran Arisan dan Arisan Emas mengikuti program yang dicatat berdasarkan Asumsi Perancangan.</div>
         <div id="payment-bill-groups"></div>
         <div class="payment-total" aria-live="polite"><span><b id="payment-count">0 komponen dipilih</b><small>Total pembayaran</small></span><strong id="payment-total">Rp 0</strong></div>
         <h3>3. Periksa pembayaran</h3>
