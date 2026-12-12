@@ -1085,6 +1085,44 @@
 
             <section class="panel">
 
+                <h3>Saldo simpanan per anggota</h3>
+
+                <p class="muted">Saldo dihitung dari seluruh transaksi simpanan yang tercatat untuk setiap anggota.</p>
+
+                <div class="table-wrap">
+                    <table>
+                        <tr>
+                            <th>Anggota</th>
+                            <th>Pokok</th>
+                            <th>Wajib</th>
+                            <th>Sukarela</th>
+                            <th>Berjangka</th>
+                            <th>Total saldo</th>
+                        </tr>
+                        @foreach($allMembers as $accountMember)
+                            @php
+                                $memberSavings = $savings->where('member_id', $accountMember->id);
+                                $principalSavings = $memberSavings->where('type', 'Pokok')->sum('amount');
+                                $mandatorySavings = $memberSavings->where('type', 'Wajib')->sum('amount');
+                                $voluntarySavings = $memberSavings->where('type', 'Sukarela')->sum('amount');
+                                $termSavings = $memberSavings->where('type', 'Berjangka')->sum('amount');
+                            @endphp
+                            <tr>
+                                <td><a href="/anggota/{{ $accountMember->id }}">{{ $accountMember->number }} · {{ $accountMember->name }}</a></td>
+                                <td>{{ $money($principalSavings) }}</td>
+                                <td>{{ $money($mandatorySavings) }}</td>
+                                <td>{{ $money($voluntarySavings) }}</td>
+                                <td>{{ $money($termSavings) }}</td>
+                                <td><strong>{{ $money($principalSavings + $mandatorySavings + $voluntarySavings + $termSavings) }}</strong></td>
+                            </tr>
+                        @endforeach
+                    </table>
+                </div>
+
+            </section>
+
+            <section class="panel">
+
                 <h3>Histori simpanan anggota</h3>
 
                 <p class="muted">

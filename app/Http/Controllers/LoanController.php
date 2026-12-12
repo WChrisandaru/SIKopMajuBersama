@@ -17,7 +17,7 @@ class LoanController extends Controller
         $v = $r->validate([
             'member_id' => 'required|integer|exists:members,id', 'type' => 'required|in:Reguler,Sebrakan',
             'principal' => 'required|integer|min:1|max:100000000', 'interest_rate' => 'required|numeric|decimal:0,4|min:0|max:10000',
-            'months' => 'required_if:type,Reguler|nullable|integer|min:1|max:600', 'first_due' => 'required|date_format:Y-m-d',
+            'months' => 'required_if:type,Reguler|nullable|integer|in:12,24,36,48,60', 'first_due' => 'required|date_format:Y-m-d',
         ]);
         $v['months'] = $v['type'] === 'Sebrakan' ? 1 : (int) $v['months'];
         if (DB::table('members')->where('id', $v['member_id'])->value('status') !== 'Aktif') {
@@ -30,7 +30,21 @@ class LoanController extends Controller
     public function preview(Request $r): RedirectResponse
     {
         $v = $this->data($r);
-        $rows = LoanSchedule::calculate((int) $v['principal'], (string) $v['interest_rate'], $v['months'], $v['first_due']);
+        $tenors = $v['type'] === 'Reguler' ? [12, 24, 36, 48, 60] : [1];
+        $rows = collect($tenors)->map(function (int $months) use ($v): array {
+            $schedule = LoanSchedule::calculate((int) $v['principal'], (string) $v['interest_rate'], $months, $v['first_due']);
+            $totalInterest = array_sum(array_column($schedule, 'interest'));
+            $totalPayment = array_sum(array_column($schedule, 'principal')) + $totalInterest;
+
+            return [
+                'months' => $months,
+                'selected' => $months === $v['months'],
+                'principal_per_month' => (int) floor((int) $v['principal'] / $months),
+                'monthly_payment' => (int) round($totalPayment / $months),
+                'total_interest' => $totalInterest,
+                'total_payment' => $totalPayment,
+            ];
+        })->all();
 
         return redirect('/pinjaman')->withInput()->with('loan_preview', $rows);
     }
