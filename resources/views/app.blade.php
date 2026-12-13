@@ -1243,9 +1243,7 @@
 
                                     @if($c->payment_id)
 
-                                        <a href="/bukti/{{ $c->payment_id }}">
-                                            {{ $c->description }}
-                                        </a>
+                                        <a href="/bukti/{{ $c->payment_id }}">{{ $c->description }}</a>{!! $c->member_name ? ' · <b>'.e($c->member_name).'</b>' : '' !!}
 
                                     @elseif($c->loan_id)
 

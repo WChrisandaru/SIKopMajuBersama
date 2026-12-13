@@ -46,7 +46,12 @@ class CooperativeController extends Controller
         $allMembers = DB::table('members')->get();
         $bills = DB::table('bills')->join('members', 'members.id', '=', 'bills.member_id')->select('bills.*', 'members.name', 'members.number')->where('period', $period)->get();
         $payments = DB::table('payments')->join('bills', 'bills.id', '=', 'payments.bill_id')->join('members', 'members.id', '=', 'bills.member_id')->join('users', 'users.id', '=', 'payments.user_id')->select('payments.*', 'members.name', 'members.number', 'bills.period', 'users.name as officer')->orderByDesc('payments.id')->get();
-        $cash = DB::table('cash_entries')->join('users', 'users.id', '=', 'cash_entries.user_id')->select('cash_entries.*', 'users.name as officer')->orderBy('date')->orderBy('cash_entries.id')->get();
+        $cash = DB::table('cash_entries')->join('users', 'users.id', '=', 'cash_entries.user_id')
+            ->leftJoin('payments', 'payments.id', '=', 'cash_entries.payment_id')
+            ->leftJoin('bills', 'bills.id', '=', 'payments.bill_id')
+            ->leftJoin('members as payer', 'payer.id', '=', 'bills.member_id')
+            ->select('cash_entries.*', 'users.name as officer', 'payer.name as member_name')
+            ->orderBy('date')->orderBy('cash_entries.id')->get();
         $savings = DB::table('savings')->join('members', 'members.id', '=', 'savings.member_id')->select('savings.*', 'members.name')->get();
         $loans = DB::table('loans')->join('members', 'members.id', '=', 'loans.member_id')->select('loans.*', 'members.name')->get();
         $member = $id && $page === 'anggota' ? $allMembers->firstWhere('id', $id) : null;
