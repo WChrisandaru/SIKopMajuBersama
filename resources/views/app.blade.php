@@ -212,6 +212,16 @@
 
         @if($page === 'dashboard')
 
+            @php
+                $currentCash = (int) $cash->sum('amount');
+                $arisanFunds = (int) $cash->whereNotNull('program_id')->sum('amount');
+                $estimatedLoanFunds = $currentCash - $arisanFunds;
+                $periodCash = $cash->filter(fn($entry) => substr($entry->date, 0, 7) === $period && $entry->category !== 'Saldo awal demo');
+                $periodIncome = (int) $periodCash->where('amount', '>', 0)->sum('amount');
+                $periodOutflow = (int) abs($periodCash->where('amount', '<', 0)->sum('amount'));
+                $periodNet = $periodIncome - $periodOutflow;
+            @endphp
+
             <section class="welcome">
 
                 <div>
@@ -248,12 +258,24 @@
 
                 <article>
                     <span>Saldo kas saat ini</span>
-                    <b>{{ $money($cash->sum('amount')) }}</b>
-                    <small>Seluruh transaksi tercatat</small>
+                    <b>{{ $money($currentCash) }}</b>
+                    <small>Saldo awal + kas masuk − kas keluar</small>
                 </article>
 
                 <article>
-                    <span>Tagihan belum lunas</span>
+                    <span>Saldo dana arisan</span>
+                    <b>{{ $money($arisanFunds) }}</b>
+                    <small>Dipisahkan dari kas bebas koperasi</small>
+                </article>
+
+                <article>
+                    <span>Perkiraan dana tersedia untuk pinjaman</span>
+                    <b>{{ $money($estimatedLoanFunds) }}</b>
+                    <small>Saldo kas − saldo dana arisan · angka indikatif</small>
+                </article>
+
+                <article>
+                    <span>Tagihan periode belum lunas saat ini</span>
                     <b>
                         {{ $money($bills->whereIn('status', ['Final', 'Sebagian'])->sum('remaining')) }}
                     </b>
@@ -283,6 +305,31 @@
 
             </div>
 
+            <section class="period-flow" aria-label="Arus kas periode {{ $period }}">
+                <div class="period-flow-heading">
+                    <b>Arus transaksi · {{ $period }}</b>
+                    <small>Menurut tanggal transaksi; saldo awal tidak dihitung.</small>
+                </div>
+                <div class="period-flow-metrics">
+                    <div>
+                        <span>Kas masuk</span>
+                        <b>{{ $money($periodIncome) }}</b>
+                    </div>
+                    <div>
+                        <span>Kas keluar</span>
+                        <b>{{ $money($periodOutflow) }}</b>
+                        <small>Termasuk penyerahan arisan</small>
+                    </div>
+                    <div>
+                        <span>Perubahan bersih</span>
+                        <b class="{{ $periodNet < 0 ? 'negative' : 'positive' }}">
+                            {{ $periodNet > 0 ? '+ ' : ($periodNet < 0 ? '− ' : '') }}{{ $money(abs($periodNet)) }}
+                        </b>
+                        <small>Kas masuk dikurangi kas keluar</small>
+                    </div>
+                </div>
+            </section>
+
             <div class="grid">
 
                 <section class="panel">
@@ -293,17 +340,35 @@
                             <h3>Arus kas bulanan</h3>
 
                             <p class="muted">
-                                Penerimaan dan pengeluaran · {{ substr($period, 0, 4) }}
+                                Penerimaan dan pengeluaran per bulan · {{ substr($period, 0, 4) }}
                             </p>
                         </div>
 
-                        <span class="badge">
-                            ● Masuk &nbsp; ○ Keluar
-                        </span>
+                        <div class="chart-legend" aria-label="Keterangan arus kas">
+                            <span><i class="legend-in"></i>Masuk</span>
+                            <span><i class="legend-out"></i>Keluar</span>
+                        </div>
 
                     </div>
 
-                    <div class="chart">
+                    @php
+                        $chartMax = max(1, collect(range(1, 12))->map(function ($chartMonth) use ($cash, $period) {
+                            $monthKey = substr($period, 0, 4) . '-' . str_pad($chartMonth, 2, '0', STR_PAD_LEFT);
+                            $monthRows = $cash->filter(fn($row) => substr($row->date, 0, 7) === $monthKey);
+                            $in = $monthRows->where('category', '!=', 'Saldo awal demo')->where('amount', '>', 0)->sum('amount');
+                            $out = abs($monthRows->where('amount', '<', 0)->sum('amount'));
+                            return max($in, $out);
+                        })->max());
+                    @endphp
+
+                    <div class="chart-shell">
+                        <div class="chart-axis" aria-hidden="true">
+                            @foreach([4, 3, 2, 1, 0] as $tick)
+                                @php $tickValue = (int) round($chartMax * $tick / 4); @endphp
+                                <span>{{ $tickValue >= 1000000 ? 'Rp ' . number_format($tickValue / 1000000, 1, ',', '.') . ' jt' : ($tickValue >= 1000 ? 'Rp ' . number_format($tickValue / 1000, 0, ',', '.') . ' rb' : $money($tickValue)) }}</span>
+                            @endforeach
+                        </div>
+                        <div class="chart">
 
                         @foreach(range(1, 12) as $month)
 
@@ -321,28 +386,26 @@
                                     ->sum('amount');
 
                                 $outgoing = abs(
-                                    $monthCash->where('amount', '<', 0)->sum('amount')
+                                    $monthCash
+                                        ->where('category', '!=', 'Saldo awal demo')
+                                        ->where('amount', '<', 0)
+                                        ->sum('amount')
                                 );
 
-                                $max = max(
-                                    1,
-                                    $cash->where('category', '!=', 'Saldo awal demo')
-                                        ->sum(fn($c) => abs($c->amount))
-                                );
                             @endphp
 
                             <div
-                                class="chart-col"
+                                class="chart-col {{ $month === (int) substr($period, 5, 2) ? 'is-selected' : '' }}"
                                 title="Masuk {{ $money($incoming) }}, keluar {{ $money($outgoing) }}"
                             >
 
                                 <div class="bars">
 
-                                    <i style="height:{{ max(2, $incoming / $max * 140) }}px"></i>
+                                    <i style="height:{{ $incoming > 0 ? max(2, $incoming / $chartMax * 140) : 0 }}px"></i>
 
                                     <i
                                         class="out"
-                                        style="height:{{ max(2, $outgoing / $max * 140) }}px"
+                                        style="height:{{ $outgoing > 0 ? max(2, $outgoing / $chartMax * 140) : 0 }}px"
                                     ></i>
 
                                 </div>
@@ -355,11 +418,12 @@
 
                         @endforeach
 
+                        </div>
                     </div>
 
                     <p class="muted caption">
-                        Saldo awal tidak termasuk arus kas.
-                        Grafik mengikuti transaksi yang dicatat.
+                        Sumbu X menunjukkan bulan transaksi (Jan–Des); sumbu Y menunjukkan nominal rupiah.
+                        Tinggi batang membandingkan total kas masuk dan keluar per bulan. Bulan pilihan disorot; saldo awal tidak dihitung.
                     </p>
 
                 </section>
@@ -520,6 +584,16 @@
 
                     <p class="muted">{{ $member->address }}</p>
 
+                    @if($operator)
+                        <h3>Data pribadi anggota</h3>
+                        <div class="stats">
+                            <article><span>NIK / Nomor KTP</span><b>{{ $member->nik ?: 'Belum diisi' }}</b></article>
+                            <article><span>Nama ibu kandung</span><b>{{ $member->mother_name ?: 'Belum diisi' }}</b></article>
+                            <article><span>Bank / rekening</span><b>{{ $member->bank_name ?: 'Belum diisi' }}</b><small>{{ $member->account_number }} · {{ $member->account_holder }}</small></article>
+                            <article><span>Kontak darurat</span><b>{{ $member->emergency_name ?: 'Belum diisi' }}</b><small>{{ $member->emergency_phone }} · {{ $member->emergency_relationship }}</small></article>
+                        </div>
+                    @endif
+
                     <h3>Histori simpanan</h3>
 
                     <table>
@@ -563,6 +637,38 @@
                         </p>
 
                     @endforeach
+
+                    @if($operator && $member->status === 'Aktif' && !\Illuminate\Support\Facades\DB::table('member_closures')->where('member_id', $member->id)->exists())
+                        <details class="panel">
+                            <summary>Pratinjau penutupan keanggotaan</summary>
+                            @php
+                                $closingSavings = $savings->where('member_id', $member->id)->groupBy('type')->map(fn ($rows) => $rows->sum(fn ($row) => $row->transaction_type === 'Penarikan' ? -$row->amount : $row->amount));
+                                $closingEligible = (int) ($closingSavings->get('Pokok', 0) + $closingSavings->get('Wajib', 0));
+                                $closingLoans = (int) \Illuminate\Support\Facades\DB::table('loans')->where('member_id', $member->id)->where('status', 'Aktif')->sum('balance');
+                                $closingOther = (int) \Illuminate\Support\Facades\DB::table('bill_items')->whereIn('bill_id', \Illuminate\Support\Facades\DB::table('bills')->where('member_id', $member->id)->whereIn('status', ['Final', 'Sebagian'])->select('id'))->whereNull('loan_id')->where('paid', false)->where('waived', false)->sum('amount');
+                                $closingDue = (int) \Illuminate\Support\Facades\DB::table('bill_items')->whereIn('bill_id', \Illuminate\Support\Facades\DB::table('bills')->where('member_id', $member->id)->whereIn('status', ['Final', 'Sebagian'])->select('id'))->whereNotNull('loan_id')->where('due_date', '<=', now('Asia/Jakarta')->toDateString())->whereIn('category', ['Bunga Reguler', 'Bunga Sebrakan', 'Denda'])->where('paid', false)->where('waived', false)->sum('amount');
+                                $closingObligations = $closingLoans + $closingOther + $closingDue;
+                                $closingSetoff = min($closingEligible, $closingObligations);
+                                $closingTotalSavings = (int) $closingSavings->sum();
+                            @endphp
+                            <p>Pokok + Wajib yang dapat diperhitungkan: <strong>{{ $money($closingEligible) }}</strong></p>
+                            <p>Kewajiban (saldo pokok pinjaman, bunga/denda jatuh tempo, dan tagihan lain): <strong>{{ $money($closingObligations) }}</strong></p>
+                            <p>Set-off yang diusulkan: <strong>{{ $money($closingSetoff) }}</strong></p>
+                            <p>Pengembalian sisa simpanan setelah set-off: <strong>{{ $money(max(0, $closingTotalSavings - $closingSetoff)) }}</strong></p>
+                            <p>Sisa kewajiban setelah set-off: <strong>{{ $money(max(0, $closingObligations - $closingSetoff)) }}</strong></p>
+                            <p class="note">Anggota yang masih menjadi peserta program arisan aktif belum dapat ditutup. Penutupan akan menonaktifkan keanggotaan dan mencatat angka di atas; periksa dulu rincian sebelum konfirmasi.</p>
+                            <form method="post" action="{{ route('members.close') }}" class="form-grid">
+                                @csrf
+                                <input type="hidden" name="member_id" value="{{ $member->id }}">
+                                <label>Tanggal penutupan<input type="date" name="date" value="{{ now('Asia/Jakarta')->toDateString() }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+                                <label>Keterangan<input name="notes" maxlength="500"></label>
+                                <label class="wide"><input type="checkbox" name="confirmed" value="1" required> Saya menyetujui set-off, pengembalian sisa, dan penonaktifan anggota sesuai pratinjau.</label>
+                                <div class="wide"><button class="primary" type="submit">Konfirmasi penutupan</button></div>
+                            </form>
+                        </details>
+                    @elseif($closure = \Illuminate\Support\Facades\DB::table('member_closures')->where('member_id', $member->id)->first())
+                        <section class="panel"><h3>Penutupan tercatat · {{ $closure->closed_on }}</h3><p>Kewajiban {{ $money($closure->obligations) }} · Set-off {{ $money($closure->setoff) }} · Pengembalian {{ $money($closure->refund) }} · Sisa kewajiban {{ $money($closure->remaining_debt) }}</p><p>{{ $closure->notes }}</p></section>
+                    @endif
 
                 </section>
 
@@ -1068,7 +1174,7 @@
                         <span>Simpanan {{ $type }}</span>
 
                         <b>
-                            {{ $money($savings->where('type', $type)->sum('amount')) }}
+                            {{ $money($savings->where('type', $type)->sum(fn ($saving) => $saving->transaction_type === 'Penarikan' ? -$saving->amount : $saving->amount)) }}
                         </b>
 
                         <small>
@@ -1082,6 +1188,26 @@
                 @endforeach
 
             </div>
+
+            <section class="panel">
+
+                @if($operator)
+                    <h3>Catat setoran atau penarikan</h3>
+                    <p class="muted">Setoran dan penarikan memperbarui histori simpanan serta Buku Kas. Pokok dan Wajib hanya dapat diselesaikan saat penutupan anggota.</p>
+                    <form class="form-grid" method="post" action="{{ route('savings.store') }}">
+                        @csrf
+                        <label>Anggota<select name="member_id" required><option value="">Pilih anggota</option>@foreach($allMembers->where('status','Aktif') as $savingMember)<option value="{{ $savingMember->id }}">{{ $savingMember->number }} · {{ $savingMember->name }}</option>@endforeach</select></label>
+                        <label>Jenis simpanan<select name="type" required><option>Pokok</option><option>Wajib</option><option>Sukarela</option><option>Berjangka</option></select></label>
+                        <label>Transaksi<select name="transaction_type" required><option>Setoran</option><option>Penarikan</option></select></label>
+                        <label>Nominal (Rp)<input name="amount" type="number" min="1" max="100000000" required></label>
+                        <label>Tanggal<input name="date" type="date" max="{{ now('Asia/Jakarta')->toDateString() }}" value="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+                        <label class="term-maturity">Jatuh tempo Simpanan Berjangka<input name="matures_on" type="date"></label>
+                        <label class="wide">Keterangan<input name="description" maxlength="255" required></label>
+                        <div class="wide"><button class="primary" type="submit">Simpan transaksi</button></div>
+                    </form>
+                @endif
+
+            </section>
 
             <section class="panel">
 
@@ -1102,10 +1228,11 @@
                         @foreach($allMembers as $accountMember)
                             @php
                                 $memberSavings = $savings->where('member_id', $accountMember->id);
-                                $principalSavings = $memberSavings->where('type', 'Pokok')->sum('amount');
-                                $mandatorySavings = $memberSavings->where('type', 'Wajib')->sum('amount');
-                                $voluntarySavings = $memberSavings->where('type', 'Sukarela')->sum('amount');
-                                $termSavings = $memberSavings->where('type', 'Berjangka')->sum('amount');
+                                $signedAmount = fn ($saving) => $saving->transaction_type === 'Penarikan' ? -$saving->amount : $saving->amount;
+                                $principalSavings = $memberSavings->where('type', 'Pokok')->sum($signedAmount);
+                                $mandatorySavings = $memberSavings->where('type', 'Wajib')->sum($signedAmount);
+                                $voluntarySavings = $memberSavings->where('type', 'Sukarela')->sum($signedAmount);
+                                $termSavings = $memberSavings->where('type', 'Berjangka')->sum($signedAmount);
                             @endphp
                             <tr>
                                 <td><a href="/anggota/{{ $accountMember->id }}">{{ $accountMember->number }} · {{ $accountMember->name }}</a></td>
@@ -1125,10 +1252,7 @@
 
                 <h3>Histori simpanan anggota</h3>
 
-                <p class="muted">
-                    Simpanan Wajib diperbarui otomatis dari pembayaran.
-                    Setoran/penarikan mandiri belum diaktifkan.
-                </p>
+                <p class="muted">Saldo dihitung dari setoran dikurangi penarikan. Setoran Wajib dari pembayaran tagihan tetap tercatat otomatis.</p>
 
                 <table>
 
@@ -1152,7 +1276,7 @@
 
                             <td>{{ $s->type }}</td>
                             <td>{{ $s->date }}</td>
-                            <td>{{ $money($s->amount) }}</td>
+                            <td>{{ $s->transaction_type === 'Penarikan' ? '−' : '+' }}{{ $money($s->amount) }}</td>
 
                             <td>
                                 @if($s->payment_id)
@@ -1160,7 +1284,7 @@
                                         Pembayaran #{{ $s->payment_id }}
                                     </a>
                                 @else
-                                    Saldo awal demo
+                                    {{ $s->description ?: 'Saldo awal demo' }}
                                 @endif
                             </td>
 
