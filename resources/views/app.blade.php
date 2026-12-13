@@ -12,16 +12,16 @@
     $operator = auth()->user()->role === 'bendahara';
 
     $nav = [
-        'dashboard' => ['◈', 'Dashboard'],
-        'anggota' => ['♧', 'Anggota'],
-        'tagihan' => ['▤', 'Tagihan'],
-        'pembayaran' => ['↗', 'Pembayaran'],
-        'simpanan' => ['▣', 'Simpanan'],
-        'pinjaman' => ['⇄', 'Pinjaman'],
-        'arisan' => ['◎', 'Arisan'],
-        'arisan-emas' => ['◇', 'Arisan Emas'],
-        'buku-kas' => ['▥', 'Buku Kas'],
-        'laporan' => ['▧', 'Laporan'],
+        'dashboard' => ['dashboard', 'Dashboard'],
+        'anggota' => ['anggota', 'Anggota'],
+        'tagihan' => ['tagihan', 'Tagihan'],
+        'pembayaran' => ['pembayaran', 'Pembayaran'],
+        'simpanan' => ['simpanan', 'Simpanan'],
+        'pinjaman' => ['pinjaman', 'Pinjaman'],
+        'arisan' => ['arisan', 'Arisan'],
+        'arisan-emas' => ['arisan-emas', 'Arisan Emas'],
+        'buku-kas' => ['buku-kas', 'Buku Kas'],
+        'laporan' => ['laporan', 'Laporan'],
     ];
 @endphp
 
@@ -68,7 +68,7 @@
                 href="/{{ $url }}"
                 class="{{ $page === $url ? 'active' : '' }}"
             >
-                <span>{{ $item[0] }}</span>
+                <span class="nav-icon">@include('components.nav-icon', ['name' => $item[0]])</span>
 
                 {{ $item[1] }}
 
@@ -85,9 +85,18 @@
     <small class="nav-label">PENGELOLAAN</small>
 
     <nav>
-        <a href="/pengguna">♙ &nbsp; Pengguna & akses</a>
-        <a href="/audit">◷ &nbsp; Jejak aktivitas</a>
-        <a href="/pengaturan">⚙ &nbsp; Pengaturan</a>
+        <a href="/pengguna" class="{{ $page === 'pengguna' ? 'active' : '' }}">
+            <span class="nav-icon">@include('components.nav-icon', ['name' => 'pengguna'])</span>
+            Pengguna &amp; akses
+        </a>
+        <a href="/audit" class="{{ $page === 'audit' ? 'active' : '' }}">
+            <span class="nav-icon">@include('components.nav-icon', ['name' => 'audit'])</span>
+            Jejak aktivitas
+        </a>
+        <a href="/pengaturan" class="{{ $page === 'pengaturan' ? 'active' : '' }}">
+            <span class="nav-icon">@include('components.nav-icon', ['name' => 'pengaturan'])</span>
+            Pengaturan
+        </a>
     </nav>
 
     <div class="side-footer">
